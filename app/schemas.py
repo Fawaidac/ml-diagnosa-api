@@ -18,6 +18,8 @@ class ReferenceCase(BaseModel):
     diagnosa_raw: str
     diagnosa_primer: str
     diagnosa_sekunder: list[str]
+    procedure_raw: str = ""
+    procedure_tindakan: list[str] = Field(default_factory=list)
     similarity: float
 
 
@@ -30,6 +32,7 @@ class DiagnoseResponse(BaseModel):
     latency_ms: int
     diagnosa_primer: PrimaryDiagnosis
     kandidat_sekunder: list[str]
+    kandidat_prosedur: list[str] = Field(default_factory=list)
     referensi_kasus: list[ReferenceCase]
     catatan_klinis: str | None = None
     narasi: str

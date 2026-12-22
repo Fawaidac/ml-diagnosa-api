@@ -17,7 +17,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.config import settings
-from app.preprocessing import CLINICAL_STOPWORDS, build_anamnesa_doc, parse_diagnosa_raw
+from app.preprocessing import build_anamnesa_doc, parse_diagnosa_raw, parse_procedure_raw
 
 
 def fetch_v_anamnesa() -> pd.DataFrame:
@@ -35,7 +35,8 @@ def fetch_v_anamnesa() -> pd.DataFrame:
                 keluhan_utama,
                 riwayat_penyakit_dahulu,
                 riwayat_penyakit_sekarang,
-                diagnosa
+                diagnosa,
+                procedure_tindakan
             FROM v_anamnesa
             WHERE diagnosa IS NOT NULL AND TRIM(diagnosa) != ''
         """
@@ -66,6 +67,8 @@ def main() -> None:
     primers: list[str] = []
     secondaries: list[list[str]] = []
     raws: list[str] = []
+    procedures: list[list[str]] = []
+    procedure_raws: list[str] = []
     kunjungan_ids: list[object] = []
 
     for row in df.itertuples(index=False):
@@ -80,10 +83,13 @@ def main() -> None:
         if all(v == "tidak ada data" for v in fields.values()):
             continue
 
+        proc_raw = str(row.procedure_tindakan).strip() if getattr(row, "procedure_tindakan", None) else ""
         docs.append(doc)
         primers.append(primer)
         secondaries.append(secondary)
         raws.append(str(row.diagnosa).strip())
+        procedures.append(parse_procedure_raw(proc_raw))
+        procedure_raws.append(proc_raw)
         kunjungan_ids.append(row.kunjungan_id)
 
     if len(docs) < 20:
@@ -110,14 +116,13 @@ def main() -> None:
     vectorizer = TfidfVectorizer(
         ngram_range=(1, 2),
         min_df=2,
-        max_features=40000,
+        max_features=25000,
         sublinear_tf=True,
-        stop_words=CLINICAL_STOPWORDS,
     )
     X_train_tfidf = vectorizer.fit_transform(X_train)
     X_val_tfidf = vectorizer.transform(X_val)
 
-    base_svm = LinearSVC(class_weight="balanced", random_state=42)
+    base_svm = LinearSVC(C=0.5, class_weight="balanced", random_state=42)
     train_min = min(Counter(y_train).values())
     cv_folds = 3 if train_min >= 3 else 2
 
@@ -131,7 +136,7 @@ def main() -> None:
     top3 = top_k_accuracy(val_proba, model.classes_, y_val, k=min(3, len(model.classes_)))
     print(f"Rows={len(docs)} | Classes={len(model.classes_)} | Val Top-1={top1:.4f} | Val Top-3={top3:.4f}")
 
-    # Index korpus penuh untuk retrieval referensi kasus historis (tetap membawa diagnosa_raw)
+    # Index korpus penuh untuk retrieval referensi kasus historis (tetap membawa diagnosa_raw & procedure_tindakan)
     corpus_matrix = vectorizer.transform(docs)
     corpus_records = [
         {
@@ -139,16 +144,29 @@ def main() -> None:
             "diagnosa_raw": raws[i],
             "diagnosa_primer": primers[i],
             "diagnosa_sekunder": secondaries[i],
+            "procedure_raw": procedure_raws[i],
+            "procedure_tindakan": procedures[i],
         }
         for i in range(len(docs))
     ]
 
-    # Hitung co-occurrence sekunder per diagnosa primer sebagai fallback ringan
+    # Hitung statistik sekunder & prosedur per diagnosa primer
+    primary_counts: Counter[str] = Counter()
+    primary_with_secondary: Counter[str] = Counter()
     secondary_freq: dict[str, Counter[str]] = {}
-    for primer, sec_list in zip(primers, secondaries):
-        bucket = secondary_freq.setdefault(primer, Counter())
+    procedure_freq: dict[str, Counter[str]] = {}
+
+    for primer, sec_list, proc_list in zip(primers, secondaries, procedures):
+        primary_counts[primer] += 1
+        if sec_list:
+            primary_with_secondary[primer] += 1
+        sec_bucket = secondary_freq.setdefault(primer, Counter())
         for code in sec_list:
-            bucket[code] += 1
+            if code != primer:
+                sec_bucket[code] += 1
+        proc_bucket = procedure_freq.setdefault(primer, Counter())
+        for code in proc_list:
+            proc_bucket[code] += 1
 
     artifacts_dir = Path(settings.artifacts_dir)
     artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -159,7 +177,10 @@ def main() -> None:
         {
             "matrix": corpus_matrix,
             "records": corpus_records,
+            "primary_counts": dict(primary_counts),
+            "primary_with_secondary": dict(primary_with_secondary),
             "secondary_freq": {k: dict(v.most_common(5)) for k, v in secondary_freq.items()},
+            "procedure_freq": {k: dict(v.most_common(8)) for k, v in procedure_freq.items()},
         },
         artifacts_dir / "corpus_index.joblib",
     )

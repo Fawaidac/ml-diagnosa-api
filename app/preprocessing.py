@@ -40,37 +40,6 @@ KAMUS_MEDIS: list[tuple[str, str]] = [
     (r"\brps\b", "riwayat penyakit sekarang"),
 ]
 
-# Kata pengisi umum yang tidak membedakan diagnosis (kata negasi seperti "tidak"/"tanpa" tetap dipertahankan)
-CLINICAL_STOPWORDS: list[str] = [
-    "pasien",
-    "datang",
-    "dengan",
-    "keluhan",
-    "utama",
-    "riwayat",
-    "penyakit",
-    "dahulu",
-    "sekarang",
-    "sejak",
-    "lalu",
-    "yang",
-    "dan",
-    "di",
-    "ke",
-    "dari",
-    "pada",
-    "untuk",
-    "ini",
-    "itu",
-    "tersebut",
-    "juga",
-    "serta",
-    "atau",
-    "oleh",
-    "sudah",
-    "masih",
-]
-
 
 def normalize_field(value: Any) -> str:
     if value is None:
@@ -91,15 +60,33 @@ def build_anamnesa_doc(
     ku = normalize_field(keluhan_utama)
     rpd = normalize_field(riwayat_penyakit_dahulu)
     rps = normalize_field(riwayat_penyakit_sekarang)
-    doc_parts = [part for part in (ku, rpd, rps) if part != "tidak ada data"]
+    doc_parts = [
+        f"{tag} {val}"
+        for tag, val in (("ku", ku), ("rpd", rpd), ("rps", rps))
+        if val != "tidak ada data"
+    ]
     doc = ". ".join(doc_parts)
     return doc, {"keluhan_utama": ku, "rpd": rpd, "rps": rps}
 
 
-def parse_diagnosa_raw(raw: str | None) -> tuple[str, list[str]]:
+def split_hash_codes(raw: str | None) -> list[str]:
     if not raw:
-        return "", []
-    tokens = [part.strip().upper() for part in str(raw).split("#") if part.strip()]
+        return []
+    return [part.strip().upper() for part in str(raw).split("#") if part.strip()]
+
+
+def parse_diagnosa_raw(raw: str | None) -> tuple[str, list[str]]:
+    tokens = split_hash_codes(raw)
     if not tokens:
         return "", []
     return tokens[0], tokens[1:]
+
+
+def parse_procedure_raw(raw: str | None) -> list[str]:
+    seen: set[str] = set()
+    unique_codes: list[str] = []
+    for code in split_hash_codes(raw):
+        if code not in seen:
+            seen.add(code)
+            unique_codes.append(code)
+    return unique_codes
