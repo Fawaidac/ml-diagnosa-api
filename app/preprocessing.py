@@ -85,8 +85,9 @@ def parse_diagnosa_raw(raw: str | None) -> tuple[str, list[str]]:
 def parse_procedure_raw(raw: str | None) -> list[str]:
     seen: set[str] = set()
     unique_codes: list[str] = []
-    for code in split_hash_codes(raw):
-        if code not in seen:
+    for token in split_hash_codes(raw):
+        code = re.sub(r"\+\d+$", "", token)
+        if code and code not in seen:
             seen.add(code)
             unique_codes.append(code)
     return unique_codes
