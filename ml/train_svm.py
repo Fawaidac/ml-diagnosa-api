@@ -17,7 +17,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.config import settings
-from app.preprocessing import build_anamnesa_doc, parse_diagnosa_raw
+from app.preprocessing import CLINICAL_STOPWORDS, build_anamnesa_doc, parse_diagnosa_raw
 
 
 def fetch_v_anamnesa() -> pd.DataFrame:
@@ -39,7 +39,12 @@ def fetch_v_anamnesa() -> pd.DataFrame:
             FROM v_anamnesa
             WHERE diagnosa IS NOT NULL AND TRIM(diagnosa) != ''
         """
-        return pd.read_sql(query, conn)
+        cur = conn.cursor(dictionary=True)
+        try:
+            cur.execute(query)
+            return pd.DataFrame(cur.fetchall())
+        finally:
+            cur.close()
     finally:
         conn.close()
 
@@ -105,8 +110,9 @@ def main() -> None:
     vectorizer = TfidfVectorizer(
         ngram_range=(1, 2),
         min_df=2,
-        max_features=25000,
+        max_features=40000,
         sublinear_tf=True,
+        stop_words=CLINICAL_STOPWORDS,
     )
     X_train_tfidf = vectorizer.fit_transform(X_train)
     X_val_tfidf = vectorizer.transform(X_val)

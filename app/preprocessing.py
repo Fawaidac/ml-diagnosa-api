@@ -1,20 +1,74 @@
 import re
 from typing import Any
 
-EMPTY_TOKENS = {"", "-", "tidak diketahui", "tidak ada", "none", "null", "nan"}
+EMPTY_TOKENS = {
+    "",
+    "-",
+    "--",
+    "tidak diketahui",
+    "tidak ada",
+    "tidak ada data",
+    "none",
+    "null",
+    "nan",
+    "n/a",
+    "nihil",
+}
 
 KAMUS_MEDIS: list[tuple[str, str]] = [
     (r"\bpx\b", "pasien"),
+    (r"\bos\b", "pasien"),
     (r"\bht\b", "hipertensi"),
     (r"\bdm\b", "diabetes melitus"),
+    (r"\btd\b", "tekanan darah"),
     (r"\byll\b", "yang lalu"),
-    (r"\btd\b", "tadi"),
     (r"\bsjk\b", "sejak"),
     (r"\bdgn\b", "dengan"),
     (r"\bpost\b", "setelah"),
+    (r"\bsmrs\b", "sebelum masuk rumah sakit"),
+    (r"\bbab\b", "buang air besar"),
+    (r"\bbak\b", "buang air kecil"),
+    (r"\btbc\b", "tuberkulosis"),
+    (r"\bisk\b", "infeksi saluran kemih"),
+    (r"\bckd\b", "gagal ginjal kronis"),
+    (r"\bggk\b", "gagal ginjal kronis"),
+    (r"\bchf\b", "gagal jantung"),
+    (r"\bppok\b", "penyakit paru obstruktif kronis"),
+    (r"\bkll\b", "kecelakaan lalu lintas"),
     (r"\bku\b", "keluhan utama"),
     (r"\brpd\b", "riwayat penyakit dahulu"),
     (r"\brps\b", "riwayat penyakit sekarang"),
+]
+
+# Kata pengisi umum yang tidak membedakan diagnosis (kata negasi seperti "tidak"/"tanpa" tetap dipertahankan)
+CLINICAL_STOPWORDS: list[str] = [
+    "pasien",
+    "datang",
+    "dengan",
+    "keluhan",
+    "utama",
+    "riwayat",
+    "penyakit",
+    "dahulu",
+    "sekarang",
+    "sejak",
+    "lalu",
+    "yang",
+    "dan",
+    "di",
+    "ke",
+    "dari",
+    "pada",
+    "untuk",
+    "ini",
+    "itu",
+    "tersebut",
+    "juga",
+    "serta",
+    "atau",
+    "oleh",
+    "sudah",
+    "masih",
 ]
 
 
@@ -37,18 +91,15 @@ def build_anamnesa_doc(
     ku = normalize_field(keluhan_utama)
     rpd = normalize_field(riwayat_penyakit_dahulu)
     rps = normalize_field(riwayat_penyakit_sekarang)
-    doc = (
-        f"Keluhan Utama: {ku}. "
-        f"Riwayat Penyakit Dahulu: {rpd}. "
-        f"Riwayat Penyakit Sekarang: {rps}."
-    )
+    doc_parts = [part for part in (ku, rpd, rps) if part != "tidak ada data"]
+    doc = ". ".join(doc_parts)
     return doc, {"keluhan_utama": ku, "rpd": rpd, "rps": rps}
 
 
 def parse_diagnosa_raw(raw: str | None) -> tuple[str, list[str]]:
     if not raw:
         return "", []
-    tokens = [part.strip() for part in str(raw).split("#") if part.strip()]
+    tokens = [part.strip().upper() for part in str(raw).split("#") if part.strip()]
     if not tokens:
         return "", []
     return tokens[0], tokens[1:]
