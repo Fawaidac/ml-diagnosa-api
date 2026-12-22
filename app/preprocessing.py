@@ -91,3 +91,17 @@ def parse_procedure_raw(raw: str | None) -> list[str]:
             seen.add(code)
             unique_codes.append(code)
     return unique_codes
+
+
+def normalize_jnsrawat(value: Any) -> str:
+    if value is None:
+        return ""
+    cleaned = re.sub(r"\s+", " ", str(value).strip())
+    if not cleaned:
+        return ""
+    key = cleaned.lower().replace(".", "").replace(" ", "")
+    if key in {"rinap", "rawatinap", "ranap", "inap", "ri"}:
+        return "R.Inap"
+    if key in {"rjalan", "rawatjalan", "rajal", "jalan", "rj"}:
+        return "R.Jalan"
+    return cleaned

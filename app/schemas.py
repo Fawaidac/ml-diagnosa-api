@@ -20,6 +20,8 @@ class ReferenceCase(BaseModel):
     diagnosa_sekunder: list[str]
     procedure_raw: str = ""
     procedure_tindakan: list[str] = Field(default_factory=list)
+    total_klaim: int | None = None
+    jnsrawat: str = ""
     similarity: float
 
 

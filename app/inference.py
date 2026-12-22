@@ -29,6 +29,7 @@ class DiagnosisEngine:
     def _retrieve_references(self, query_vec: Any, top_k: int) -> list[ReferenceCase]:
         scores = cosine_similarity(query_vec, self.corpus_matrix).ravel()
         top_idx = np.argsort(-scores)[:top_k]
+
         refs: list[ReferenceCase] = []
         for idx in top_idx:
             rec = self.corpus_records[int(idx)]
@@ -40,6 +41,8 @@ class DiagnosisEngine:
                     diagnosa_sekunder=rec["diagnosa_sekunder"],
                     procedure_raw=rec.get("procedure_raw", ""),
                     procedure_tindakan=rec.get("procedure_tindakan", []),
+                    total_klaim=rec.get("total_klaim"),
+                    jnsrawat=rec.get("jnsrawat", ""),
                     similarity=round(float(scores[int(idx)]), 4),
                 )
             )
@@ -163,7 +166,8 @@ class DiagnosisEngine:
 
         ref_lines = [
             (
-                f"- ID {r.kunjungan_id} (sim={r.similarity}): "
+                f"- ID {r.kunjungan_id} (sim={r.similarity}, {r.jnsrawat or '-'}, "
+                f"klaim={r.total_klaim if r.total_klaim is not None else '-'}): "
                 f"diag={r.diagnosa_raw} | primer={r.diagnosa_primer} | "
                 f"prosedur={r.procedure_raw or '-'}"
             )

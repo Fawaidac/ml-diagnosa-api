@@ -17,7 +17,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from app.config import settings
-from app.preprocessing import build_anamnesa_doc, parse_diagnosa_raw, parse_procedure_raw
+from app.preprocessing import build_anamnesa_doc, normalize_jnsrawat, parse_diagnosa_raw, parse_procedure_raw
 
 
 def fetch_v_anamnesa() -> pd.DataFrame:
@@ -36,7 +36,9 @@ def fetch_v_anamnesa() -> pd.DataFrame:
                 riwayat_penyakit_dahulu,
                 riwayat_penyakit_sekarang,
                 diagnosa,
-                procedure_tindakan
+                procedure_tindakan,
+                total_klaim,
+                jnsrawat
             FROM v_anamnesa
             WHERE diagnosa IS NOT NULL AND TRIM(diagnosa) != ''
         """
@@ -69,6 +71,8 @@ def main() -> None:
     raws: list[str] = []
     procedures: list[list[str]] = []
     procedure_raws: list[str] = []
+    total_klaims: list[int | None] = []
+    jnsrawats: list[str] = []
     kunjungan_ids: list[object] = []
 
     for row in df.itertuples(index=False):
@@ -84,12 +88,16 @@ def main() -> None:
             continue
 
         proc_raw = str(row.procedure_tindakan).strip() if getattr(row, "procedure_tindakan", None) else ""
+        raw_klaim = getattr(row, "total_klaim", None)
+        klaim_val = int(raw_klaim) if raw_klaim is not None and pd.notna(raw_klaim) else None
         docs.append(doc)
         primers.append(primer)
         secondaries.append(secondary)
         raws.append(str(row.diagnosa).strip())
         procedures.append(parse_procedure_raw(proc_raw))
         procedure_raws.append(proc_raw)
+        total_klaims.append(klaim_val)
+        jnsrawats.append(normalize_jnsrawat(getattr(row, "jnsrawat", None)))
         kunjungan_ids.append(row.kunjungan_id)
 
     if len(docs) < 20:
@@ -146,6 +154,8 @@ def main() -> None:
             "diagnosa_sekunder": secondaries[i],
             "procedure_raw": procedure_raws[i],
             "procedure_tindakan": procedures[i],
+            "total_klaim": total_klaims[i],
+            "jnsrawat": jnsrawats[i],
         }
         for i in range(len(docs))
     ]
